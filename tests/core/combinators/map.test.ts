@@ -147,6 +147,76 @@ describe('mapOf (runtime)', () => {
     expect(() => isStringNumberMap(map)).not.toThrow();
     expect(isStringNumberMap(map)).toBe(true);
   });
+
+  it('propagates key guard exceptions unchanged and stops validating', () => {
+    const thrown = new Error('key guard failure');
+    const calls: string[] = [];
+    const keyGuard = jest.fn((value: unknown): value is string => {
+      calls.push(`key:${String(value)}`);
+      if (value === 'boom') {
+        throw thrown;
+      }
+      return isString(value);
+    });
+    const valueGuard = jest.fn((value: unknown): value is number => {
+      calls.push(`value:${String(value)}`);
+      return isNumber(value);
+    });
+    const isValidMap = mapOf(keyGuard, valueGuard);
+
+    let caught: unknown;
+    try {
+      isValidMap(
+        new Map<unknown, unknown>([
+          ['ok', 1],
+          ['boom', 2],
+          ['later', 3]
+        ])
+      );
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught).toBe(thrown);
+    expect(keyGuard).toHaveBeenCalledTimes(2);
+    expect(valueGuard).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual(['key:ok', 'value:1', 'key:boom']);
+  });
+
+  it('propagates value guard exceptions unchanged and stops validating', () => {
+    const thrown = new Error('value guard failure');
+    const calls: string[] = [];
+    const keyGuard = jest.fn((value: unknown): value is string => {
+      calls.push(`key:${String(value)}`);
+      return isString(value);
+    });
+    const valueGuard = jest.fn((value: unknown): value is number => {
+      calls.push(`value:${String(value)}`);
+      if (value === 2) {
+        throw thrown;
+      }
+      return isNumber(value);
+    });
+    const isValidMap = mapOf(keyGuard, valueGuard);
+
+    let caught: unknown;
+    try {
+      isValidMap(
+        new Map<unknown, unknown>([
+          ['first', 1],
+          ['second', 2],
+          ['later', 3]
+        ])
+      );
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught).toBe(thrown);
+    expect(keyGuard).toHaveBeenCalledTimes(2);
+    expect(valueGuard).toHaveBeenCalledTimes(2);
+    expect(calls).toEqual(['key:first', 'value:1', 'key:second', 'value:2']);
+  });
 });
 
 describe('mapOf container checks (runtime)', () => {
